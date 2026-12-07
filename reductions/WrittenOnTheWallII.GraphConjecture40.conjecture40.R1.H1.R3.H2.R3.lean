@@ -82,7 +82,7 @@ private lemma sdiff_insert_eq (X : Finset B) (S : Finset B) (p : B) :
 (its leftover is the single point `w`), while every other color satisfies the same
 condition as the residual one (`p ∉ A t \ {p}`, so
 `(A t \ {p}) \ (S ∪ {p}) = (A t \ {p}) \ S` exactly). -/
-theorem cnt_split (A : T → Finset B) (t0 p w : B) (hw : A t0 = {p, w}) (S : Finset B) :
+theorem cnt_split (A : T → Finset B) (t0 : T) (p w : B) (hw : A t0 = {p, w}) (S : Finset B) :
     cnt A (S ∪ {p}) =
       1 + (Finset.univ.filter (fun t : {t : T // t ≠ t0} =>
         ((A t.val \ {p}) \ S).card ≤ 1)).card := by
@@ -93,9 +93,14 @@ theorem cnt_split (A : T → Finset B) (t0 p w : B) (hw : A t0 = {p, w}) (S : Fi
     rw [Finset.mem_sdiff] at ha hb
     obtain ⟨ha11, ha12⟩ := ha
     obtain ⟨hb11, hb12⟩ := hb
-    rw [Finset.mem_sdiff] at ha11 hb11
     simp [Finset.mem_cons] at ha11 hb11
-    rcases ha11 with ⟨(rfl | rfl), _⟩ <;> rcases hb11 with ⟨(rfl | rfl), _⟩ <;> simp_all
+    rcases ha11 with h1 | h2
+    · rcases hb11 with h3 | h4
+      · rw [h1] at ha12; simp at ha12
+      · rw [h1] at ha12; simp at ha12
+    · rcases hb11 with h3 | h4
+      · rw [h3] at hb12; simp at hb12
+      · exact h2.symm.trans h4
   have hbridge : ∀ t : T, ((A t \ {p}) \ S) = ((A t \ {p}) \ (S ∪ {p})) := by
     intro t
     rw [sdiff_insert_eq]
@@ -120,16 +125,40 @@ theorem cnt_split (A : T → Finset B) (t0 p w : B) (hw : A t0 = {p, w}) (S : Fi
     ext x
     simp only [Finset.mem_filter, Finset.mem_univ, Finset.mem_singleton, true_and]
     by_cases hx : x = t0
-    · simp [hx, ht0]
+    · simp only [hx, ht0]
     · simp [hx]
   have hrest : Finset.univ.filter (fun t : T =>
       ((A t \ (S ∪ {p})).card ≤ 1 ∧ t ≠ t0))
       = Finset.univ.filter (fun t : {t : T // t ≠ t0} =>
         ((A t.val \ {p}) \ S).card ≤ 1) := by
-    ext t
-    rw [Finset.mem_filter, Finset.mem_univ, Finset.mem_subtype]
-    simp only [true_and, Finset.mem_filter, Finset.mem_univ]
-    exact ⟨fun hcond => hbridge t |>.symm ▸ hcond, fun hcond => hbridge t ▸ hcond⟩
+    have himg : (Finset.univ.filter (fun t' : {t : T // t ≠ t0} =>
+        (((A t'.val) \ {p}) \ S).card ≤ 1)).image Subtype.val
+        = Finset.univ.filter (fun t : T =>
+          ((A t \ (S ∪ {p})).card ≤ 1 ∧ t ≠ t0)) := by
+      ext x
+      rw [Finset.mem_image, Finset.mem_filter, Finset.mem_univ]
+      simp only [Subtype.ext_iff, exists_prop, true_and, Finset.mem_filter,
+        Finset.mem_univ, Finset.mem_sdiff, Finset.mem_union, Finset.mem_singleton]
+      constructor
+      · rintro ⟨y, hy, hval⟩
+        subst hval
+        exact ⟨by rw [hbridge x]; exact hy, y.property⟩
+      · rintro ⟨hcond, hne⟩
+        exact ⟨⟨x, hne⟩, by rw [← hbridge x]; exact hcond, rfl⟩
+    rw [Finset.card_image_of_injective _ (fun a b h => Subtype.ext h), himg]
+    have hreform : Finset.univ.filter (fun t : T =>
+        ((A t \ (S ∪ {p})).card ≤ 1 ∧ t ≠ t0))
+        = Finset.univ.filter (fun t : T => ((A t \ {p}) \ S).card ≤ 1) := by
+      ext t
+      rw [Finset.mem_sdiff]
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_sdiff,
+        Finset.mem_union, Finset.mem_singleton]
+      refine ⟨fun ⟨hcond, hne⟩ => ?_, fun hcond => ?_⟩
+      · rw [hbridge t]; exact ⟨hcond, hne⟩
+      · obtain ⟨hcond2, _⟩ := hcond
+        rw [← hbridge t]; exact hcond2
+    rw [hreform]
+  simp only [cnt]
   rw [hswap, Finset.card_union_eq_card_add_card.mpr hd1, hc1, hrest]
 
 /-- The residual count over the subtype `T' = {t // t ≠ t0}` equals the `t ≠ t0` part of
