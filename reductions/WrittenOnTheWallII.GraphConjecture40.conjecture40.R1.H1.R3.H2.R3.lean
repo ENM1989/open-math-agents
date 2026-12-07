@@ -77,18 +77,60 @@ private lemma sdiff_insert_eq (X : Finset B) (S : Finset B) (p : B) :
   simp only [Finset.mem_sdiff, Finset.mem_union, Finset.mem_singleton]
   tauto
 
-/-- The Hall-count split around the pendant color: `t0 = {p, w}` is counted at
-`S ∪ {p}` (its leftover is the single point `w`), so the rest carries exactly the
-residual count. Proof by the filter-union split around `t = t0` plus the disjoint
-union card lemma:
-  `univ.filter Q = univ.filter (Q ∧ t = t0) ∪ univ.filter (Q ∧ t ≠ t0)`,
-  the first part has card 1 (it is exactly `t0`), `Finset.card_union_eq_card_add_card`
-  applies to the disjoint union. -/
-private lemma cnt_split (A : T → Finset B) (t0 : T) (p w : B) (hw : A t0 = {p, w})
-    (S : Finset B) :
-    (Finset.univ.filter (fun t : T => ((A t \ {p}) \ S).card ≤ 1)).card =
-      (Finset.univ.filter (fun t : T => ((A t \ {p}) \ (S ∪ {p})).card ≤ 1)).card - 1 := by
-  sorry
+/-- The key split: the `S ∪ {p}`-count is `1 +` the residual count over
+`{t // t ≠ t0}` — the pendant color `t0 = {p, w}` is counted there unconditionally
+(its leftover is the single point `w`), while every other color satisfies the same
+condition as the residual one (`p ∉ A t \ {p}`, so
+`(A t \ {p}) \ (S ∪ {p}) = (A t \ {p}) \ S` exactly). -/
+theorem cnt_split (A : T → Finset B) (t0 p w : B) (hw : A t0 = {p, w}) (S : Finset B) :
+    cnt A (S ∪ {p}) =
+      1 + (Finset.univ.filter (fun t : {t : T // t ≠ t0} =>
+        ((A t.val \ {p}) \ S).card ≤ 1)).card := by
+  classical
+  have ht0 : ((A t0 \ (S ∪ {p})).card ≤ 1) := by
+    rw [hw]
+    refine' Finset.card_le_one.mpr (fun a ha b hb => _)
+    rw [Finset.mem_sdiff] at ha hb
+    obtain ⟨ha11, ha12⟩ := ha
+    obtain ⟨hb11, hb12⟩ := hb
+    rw [Finset.mem_sdiff] at ha11 hb11
+    simp [Finset.mem_cons] at ha11 hb11
+    rcases ha11 with ⟨(rfl | rfl), _⟩ <;> rcases hb11 with ⟨(rfl | rfl), _⟩ <;> simp_all
+  have hbridge : ∀ t : T, ((A t \ {p}) \ S) = ((A t \ {p}) \ (S ∪ {p})) := by
+    intro t
+    rw [sdiff_insert_eq]
+  have hswap : Finset.univ.filter (fun t : T => ((A t \ (S ∪ {p})).card ≤ 1)) =
+      Finset.univ.filter (fun t : T => ((A t \ (S ∪ {p})).card ≤ 1 ∧ t = t0)) ∪
+      Finset.univ.filter (fun t : T => ((A t \ (S ∪ {p})).card ≤ 1 ∧ t ≠ t0)) := by
+    ext x
+    by_cases hx : x = t0
+    · simp [hx, ht0]
+    · simp [hx]
+  have hd1 : Disjoint
+      (Finset.univ.filter (fun t : T => ((A t \ (S ∪ {p})).card ≤ 1 ∧ t = t0)))
+      (Finset.univ.filter (fun t : T => ((A t \ (S ∪ {p})).card ≤ 1 ∧ t ≠ t0))) := by
+    rw [Finset.disjoint_iff_ne]
+    intro a ha b hb
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha hb
+    exact Ne.symm (fun h : b = a => hb.2 (h.trans ha.2))
+  have hc1 : (Finset.univ.filter (fun t : T =>
+      ((A t \ (S ∪ {p})).card ≤ 1 ∧ t = t0))).card = 1 := by
+    rw [Finset.card_eq_one]
+    refine ⟨t0, ?_⟩
+    ext x
+    simp only [Finset.mem_filter, Finset.mem_univ, Finset.mem_singleton, true_and]
+    by_cases hx : x = t0
+    · simp [hx, ht0]
+    · simp [hx]
+  have hrest : Finset.univ.filter (fun t : T =>
+      ((A t \ (S ∪ {p})).card ≤ 1 ∧ t ≠ t0))
+      = Finset.univ.filter (fun t : {t : T // t ≠ t0} =>
+        ((A t.val \ {p}) \ S).card ≤ 1) := by
+    ext t
+    rw [Finset.mem_filter, Finset.mem_univ, Finset.mem_subtype]
+    simp only [true_and, Finset.mem_filter, Finset.mem_univ]
+    exact ⟨fun hcond => hbridge t |>.symm ▸ hcond, fun hcond => hbridge t ▸ hcond⟩
+  rw [hswap, Finset.card_union_eq_card_add_card.mpr hd1, hc1, hrest]
 
 /-- The residual count over the subtype `T' = {t // t ≠ t0}` equals the `t ≠ t0` part of
 the original count (subtype-val is injective and the residual condition is the
@@ -97,9 +139,25 @@ private lemma cnt_res_eq (A : T → Finset B) (t0 : T) (p : B) (S : Finset B) :
     (Finset.univ.filter (fun t : {t : T // t ≠ t0} =>
         (((A t.val) \ {p}) \ S).card ≤ 1)).card
       = (Finset.univ.filter (fun t : T =>
-        (t ≠ t0 ∧ ((A t \ {p}) \ S).card ≤ 1))).card :=
-  -- WIP: the direct val-image correspondence, shapes pending (see campaign record)
-  sorry
+        (t ≠ t0 ∧ ((A t \ {p}) \ S).card ≤ 1))).card := by
+  classical
+  symm
+  rw [← Finset.card_image_of_injective _ (fun a b h => Subtype.ext h)]
+  have himg : (Finset.univ.filter (fun t : {t : T // t ≠ t0} =>
+      (((A t.val) \ {p}) \ S).card ≤ 1)).image Subtype.val
+      = Finset.univ.filter (fun t : T =>
+        (t ≠ t0 ∧ ((A t \ {p}) \ S).card ≤ 1)) := by
+    ext x
+    rw [Finset.mem_image]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, exists_prop,
+      Subtype.ext_iff, Finset.mem_sdiff, Finset.mem_union, Finset.mem_singleton]
+    constructor
+    · rintro ⟨y, hy, hval⟩
+      subst hval
+      exact ⟨y.property, hy⟩
+    · rintro ⟨hne, hcond⟩
+      exact ⟨⟨x, hne⟩, hcond, rfl⟩
+  rw [himg]
 
 /-- **Residual HP** (main pending piece): peeling the two-point color `t0 = {p, w}` at its
 prescribed endpoint `p` preserves the Hall condition — the peeled color is counted at
